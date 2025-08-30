@@ -29,7 +29,7 @@ Deno.serve(async (req: Request) => {
     // Get current promo code
     const { data: promoCode, error: getError } = await supabaseClient
       .from('promo_codes')
-      .select('*')
+      .select('usage_count')
       .eq('id', promo_id)
       .single();
 

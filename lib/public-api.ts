@@ -1,8 +1,5 @@
 import { supabase } from './supabase';
-import { 
-  ClientDB, ProjectDB, LeadDB, ClientFeedbackDB, 
-  PackageDB, AddOnDB, PromoCodeDB, ProfileDB 
-} from './api';
+import type { Database } from './database.types';
 
 // Public API functions for forms (no authentication required)
 export class PublicAPI {
@@ -140,10 +137,21 @@ export class PublicAPI {
 
     // Update promo code usage if used
     if (bookingData.projectData.promoCodeId) {
-      const { error: promoError } = await supabase
-        .rpc('increment_promo_usage', { promo_id: bookingData.projectData.promoCodeId });
+      // Get current promo code and increment usage
+      const { data: promoCode, error: getPromoError } = await supabase
+        .from('promo_codes')
+        .select('usage_count')
+        .eq('id', bookingData.projectData.promoCodeId)
+        .single();
 
-      if (promoError) console.error('Error updating promo code usage:', promoError);
+      if (!getPromoError && promoCode) {
+        const { error: promoError } = await supabase
+          .from('promo_codes')
+          .update({ usage_count: promoCode.usage_count + 1 })
+          .eq('id', bookingData.projectData.promoCodeId);
+
+        if (promoError) console.error('Error updating promo code usage:', promoError);
+      }
     }
 
     return { client: clientData, project: projectData };
@@ -173,7 +181,7 @@ export class PublicAPI {
   }
 
   // Get public packages
-  static async getPublicPackages(): Promise<PackageDB[]> {
+  static async getPublicPackages() {
     const { data, error } = await supabase
       .from('packages')
       .select('*')
@@ -184,7 +192,7 @@ export class PublicAPI {
   }
 
   // Get public add-ons
-  static async getPublicAddOns(): Promise<AddOnDB[]> {
+  static async getPublicAddOns() {
     const { data, error } = await supabase
       .from('add_ons')
       .select('*')
@@ -195,7 +203,7 @@ export class PublicAPI {
   }
 
   // Get public profile
-  static async getPublicProfile(): Promise<ProfileDB | null> {
+  static async getPublicProfile() {
     const { data, error } = await supabase
       .from('profiles')
       .select('*')
@@ -207,7 +215,7 @@ export class PublicAPI {
   }
 
   // Get active promo codes
-  static async getActivePromoCodes(): Promise<PromoCodeDB[]> {
+  static async getActivePromoCodes() {
     const { data, error } = await supabase
       .from('promo_codes')
       .select('*')
@@ -219,7 +227,7 @@ export class PublicAPI {
   }
 
   // Validate promo code
-  static async validatePromoCode(code: string): Promise<PromoCodeDB | null> {
+  static async validatePromoCode(code: string) {
     const { data, error } = await supabase
       .from('promo_codes')
       .select('*')
@@ -281,13 +289,20 @@ export class PublicAPI {
 
     if (freelancerError) throw freelancerError;
 
-    const { data: projects, error: projectsError } = await supabase
+    // Get projects where this freelancer is assigned
+    const { data: allProjects, error: projectsError } = await supabase
       .from('projects')
       .select('*')
-      .contains('team', [{ memberId: freelancer.id }])
       .order('date', { ascending: false });
 
     if (projectsError) throw projectsError;
+
+    // Filter projects where freelancer is in the team
+    const projects = (allProjects || []).filter(project => {
+      const team = Array.isArray(project.team) ? project.team : [];
+      return team.some((member: any) => member.memberId === freelancer.id);
+    });
+
 
     const { data: payments, error: paymentsError } = await supabase
       .from('team_project_payments')
@@ -297,7 +312,20 @@ export class PublicAPI {
 
     if (paymentsError) throw paymentsError;
 
-    return { freelancer, projects: projects || [], payments: payments || [] };
+    const { data: paymentRecords, error: recordsError } = await supabase
+      .from('team_payment_records')
+      .select('*')
+      .eq('team_member_id', freelancer.id)
+      .order('date', { ascending: false });
+
+    if (recordsError) throw recordsError;
+
+    return { 
+      freelancer, 
+      projects: projects || [], 
+      payments: payments || [],
+      paymentRecords: paymentRecords || []
+    };
   }
 
   // Update project revision
@@ -328,6 +356,73 @@ export class PublicAPI {
     const { data, error } = await supabase
       .from('projects')
       .update({ revisions: updatedRevisions })
+      .eq('id', projectId)
+      .select()
+      .single();
+
+    if (error) throw error;
+    return data;
+  }
+
+  // Sign contract
+  static async signContract(contractId: string, signature: string, signer: 'vendor' | 'client') {
+    const field = signer === 'vendor' ? 'vendor_signature' : 'client_signature';
+    
+    const { data, error } = await supabase
+      .from('contracts')
+      .update({ [field]: signature })
+      .eq('id', contractId)
+      .select()
+      .single();
+
+    if (error) throw error;
+    return data;
+  }
+
+  // Update client project confirmation
+  static async updateClientConfirmation(projectId: string, stage: 'editing' | 'printing' | 'delivery', confirmed: boolean) {
+    const field = stage === 'editing' ? 'is_editing_confirmed_by_client' :
+                  stage === 'printing' ? 'is_printing_confirmed_by_client' :
+                  'is_delivery_confirmed_by_client';
+    
+    const { data, error } = await supabase
+      .from('projects')
+      .update({ [field]: confirmed })
+      .eq('id', projectId)
+      .select()
+      .single();
+
+    if (error) throw error;
+    return data;
+  }
+
+  // Update client sub-status confirmation
+  static async updateClientSubStatusConfirmation(projectId: string, subStatusName: string, note: string) {
+    const { data: project, error: getError } = await supabase
+      .from('projects')
+      .select('confirmed_sub_statuses, client_sub_status_notes, sub_status_confirmation_sent_at')
+      .eq('id', projectId)
+      .single();
+
+    if (getError) throw getError;
+
+    const confirmedSubStatuses = Array.isArray(project.confirmed_sub_statuses) ? project.confirmed_sub_statuses : [];
+    const clientSubStatusNotes = project.client_sub_status_notes || {};
+    const subStatusConfirmationSentAt = project.sub_status_confirmation_sent_at || {};
+
+    if (!confirmedSubStatuses.includes(subStatusName)) {
+      confirmedSubStatuses.push(subStatusName);
+    }
+    clientSubStatusNotes[subStatusName] = note;
+    subStatusConfirmationSentAt[subStatusName] = new Date().toISOString();
+
+    const { data, error } = await supabase
+      .from('projects')
+      .update({
+        confirmed_sub_statuses: confirmedSubStatuses,
+        client_sub_status_notes: clientSubStatusNotes,
+        sub_status_confirmation_sent_at: subStatusConfirmationSentAt,
+      })
       .eq('id', projectId)
       .select()
       .single();

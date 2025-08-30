@@ -1,9 +1,11 @@
 import React, { useState, useMemo } from 'react';
-import { Lead, LeadStatus, ContactChannel, Profile, PublicLeadFormProps } from '../types';
+import { Lead, LeadStatus, ContactChannel, Profile, PublicLeadFormProps, Notification, ViewType } from '../types';
 import { cleanPhoneNumber } from '../constants';
 import { PublicAPI } from '../lib/public-api';
+import { useSupabase } from './SupabaseProvider';
 
 const PublicLeadForm: React.FC<PublicLeadFormProps> = ({ setLeads, userProfile, showNotification }) => {
+    const { refetch, addNotification } = useSupabase();
     const [formState, setFormState] = useState({
         name: '',
         whatsapp: '',
@@ -48,7 +50,19 @@ const PublicLeadForm: React.FC<PublicLeadFormProps> = ({ setLeads, userProfile, 
             setLeads(prev => [newLead, ...prev]);
             setIsSubmitting(false);
             setIsSubmitted(true);
-            showNotification('Prospek baru diterima dari formulir web.');
+            
+            // Add notification for admin
+            if (addNotification) {
+                addNotification({
+                    title: 'Prospek Baru Diterima!',
+                    message: `Prospek baru dari ${result.name} melalui formulir website.`,
+                    icon: 'lead',
+                    link: { view: ViewType.PROSPEK }
+                });
+            }
+
+            // Refresh data from Supabase
+            await refetch();
         }).catch((error) => {
             console.error('Error submitting lead:', error);
             alert('Gagal mengirim formulir. Silakan coba lagi.');

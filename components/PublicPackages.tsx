@@ -4,6 +4,7 @@ import Modal from './Modal';
 import { CheckIcon, CameraIcon, WhatsappIcon } from '../constants';
 import { cleanPhoneNumber } from '../constants';
 import { PublicAPI } from '../lib/public-api';
+import { useSupabase } from './SupabaseProvider';
 
 const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(amount);
@@ -56,6 +57,7 @@ const initialForm = {
 
 
 const PublicPackages: React.FC<PublicPackagesProps> = ({ packages, addOns, userProfile, showNotification, setClients, setProjects, setTransactions, setCards, setLeads, addNotification, cards, promoCodes, setPromoCodes }) => {
+    const { refetch } = useSupabase();
     const { publicPageConfig } = userProfile;
     const template = publicPageConfig.template || 'modern';
     
@@ -343,6 +345,9 @@ const PublicPackages: React.FC<PublicPackagesProps> = ({ packages, addOns, userP
                 icon: 'lead',
                 link: { view: ViewType.BOOKING }
             });
+
+            // Refresh data from Supabase
+            await refetch();
         } catch (error) {
             console.error('Error submitting booking:', error);
             alert('Gagal mengirim booking. Silakan coba lagi.');

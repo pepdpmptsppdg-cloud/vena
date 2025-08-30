@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useSupabaseData } from '../hooks/useSupabaseData';
 import { importMockData } from '../lib/data-import';
+import { Notification, ViewType } from '../types';
+import { notificationsAPI } from '../lib/api';
 
 interface SupabaseContextType {
   // Data
@@ -54,6 +56,7 @@ interface SupabaseContextType {
   error: string | null;
   refetch: () => Promise<void>;
   importMockData: () => Promise<void>;
+  addNotification: (notification: Omit<Notification, 'id' | 'timestamp' | 'isRead'>) => Promise<void>;
 }
 
 const SupabaseContext = createContext<SupabaseContextType | undefined>(undefined);
@@ -86,10 +89,43 @@ export const SupabaseProvider: React.FC<SupabaseProviderProps> = ({ children }) 
     }
   };
 
+  const handleAddNotification = async (notification: Omit<Notification, 'id' | 'timestamp' | 'isRead'>) => {
+    try {
+      const newNotification = await notificationsAPI.create({
+        title: notification.title,
+        message: notification.message,
+        timestamp: new Date().toISOString(),
+        is_read: false,
+        icon: notification.icon,
+        link_view: notification.link?.view,
+        link_action: notification.link?.action,
+      });
+
+      // Update local state
+      supabaseData.setNotifications(prev => [
+        {
+          id: newNotification.id,
+          title: newNotification.title,
+          message: newNotification.message,
+          timestamp: newNotification.timestamp,
+          isRead: newNotification.is_read,
+          icon: newNotification.icon,
+          link: newNotification.link_view ? {
+            view: newNotification.link_view as ViewType,
+            action: newNotification.link_action
+          } : undefined,
+        },
+        ...prev
+      ]);
+    } catch (error) {
+      console.error('Error adding notification:', error);
+    }
+  };
   const contextValue: SupabaseContextType = {
     ...supabaseData,
     isLoading: supabaseData.isLoading || isImporting,
     importMockData: handleImportMockData,
+    addNotification: handleAddNotification,
   };
 
   return (

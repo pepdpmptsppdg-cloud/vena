@@ -348,7 +348,7 @@ export const importMockData = async () => {
     
     results.forEach((result, index) => {
       if (result.status === 'rejected') {
-        console.error(`Import failed for table ${index}:`, result.reason);
+        console.warn(`Import warning for table ${index}:`, result.reason);
       }
     });
 

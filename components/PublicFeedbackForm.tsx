@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { ClientFeedback, SatisfactionLevel } from '../types';
+import { ClientFeedback, SatisfactionLevel, Notification, ViewType } from '../types';
 import { StarIcon } from '../constants';
 import { PublicAPI } from '../lib/public-api';
+import { useSupabase } from './SupabaseProvider';
 
 interface PublicFeedbackFormProps {
     setClientFeedback: React.Dispatch<React.SetStateAction<ClientFeedback[]>>;
@@ -15,6 +16,7 @@ const getSatisfactionFromRating = (rating: number): SatisfactionLevel => {
 };
 
 const PublicFeedbackForm: React.FC<PublicFeedbackFormProps> = ({ setClientFeedback }) => {
+    const { refetch, addNotification } = useSupabase();
     const [formState, setFormState] = useState({
         clientName: '',
         rating: 0,
@@ -57,6 +59,19 @@ const PublicFeedbackForm: React.FC<PublicFeedbackFormProps> = ({ setClientFeedba
             setClientFeedback(prev => [newFeedback, ...prev]);
             setIsSubmitting(false);
             setIsSubmitted(true);
+            
+            // Add notification for admin
+            if (addNotification) {
+                addNotification({
+                    title: 'Feedback Baru Diterima!',
+                    message: `${result.client_name} memberikan rating ${result.rating}/5 bintang.`,
+                    icon: 'feedback',
+                    link: { view: ViewType.CLIENT_REPORTS }
+                });
+            }
+
+            // Refresh data from Supabase
+            await refetch();
         }).catch((error) => {
             console.error('Error submitting feedback:', error);
             alert('Gagal mengirim masukan. Silakan coba lagi.');

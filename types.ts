@@ -592,6 +592,7 @@ export interface PublicLeadFormProps {
     setLeads: React.Dispatch<React.SetStateAction<Lead[]>>;
     userProfile: Profile;
     showNotification: (message: string) => void;
+    addNotification?: (notification: Omit<Notification, 'id' | 'timestamp' | 'isRead'>) => void;
 }
 
 export interface ClientPortalProps {

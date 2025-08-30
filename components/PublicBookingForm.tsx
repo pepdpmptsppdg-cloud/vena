@@ -1,8 +1,9 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Client, Project, Package, AddOn, Transaction, Profile, Card, FinancialPocket, ClientStatus, PaymentStatus, TransactionType, PromoCode, Lead, LeadStatus, ContactChannel, ClientType, PublicBookingFormProps, BookingStatus, ViewType } from '../types';
+import { Client, Project, Package, AddOn, Transaction, Profile, Card, FinancialPocket, ClientStatus, PaymentStatus, TransactionType, PromoCode, Lead, LeadStatus, ContactChannel, ClientType, PublicBookingFormProps, BookingStatus, ViewType, Notification } from '../types';
 import Modal from './Modal';
 import { MessageSquareIcon } from '../constants';
 import { PublicAPI } from '../lib/public-api';
+import { useSupabase } from './SupabaseProvider';
 
 const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(amount);
@@ -43,6 +44,7 @@ const toBase64 = (file: File): Promise<string> => new Promise((resolve, reject) 
 const PublicBookingForm: React.FC<PublicBookingFormProps> = ({ 
     setClients, setProjects, packages, addOns, setTransactions, userProfile, cards, setCards, pockets, setPockets, promoCodes, setPromoCodes, showNotification, leads, setLeads, addNotification
 }) => {
+    const { refetch } = useSupabase();
     const [formData, setFormData] = useState({...initialFormState, projectType: userProfile.projectTypes[0] || ''});
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isSubmitted, setIsSubmitted] = useState(false);
@@ -234,6 +236,9 @@ const PublicBookingForm: React.FC<PublicBookingFormProps> = ({
                 icon: 'lead',
                 link: { view: ViewType.BOOKING }
             });
+
+            // Refresh data from Supabase
+            await refetch();
         } catch (error) {
             console.error('Error submitting booking:', error);
             showNotification('Gagal mengirim booking. Silakan coba lagi.');
